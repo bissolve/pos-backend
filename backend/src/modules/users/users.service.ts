@@ -55,12 +55,14 @@ export class UsersService {
   }
 
   async update(id: string, dto: UpdateUserDto): Promise<SafeUser> {
-    await this.findOne(id);
-    const updateData: Partial<User> = { ...dto } as Partial<User>;
-    if ((dto as CreateUserDto & { password?: string }).password) {
-      updateData.password = await argon2.hash((dto as CreateUserDto & { password?: string }).password!);
+    const user = await this.userRepository.findOne({ where: { id } });
+    if (!user) throw new NotFoundException(`User with id ${id} not found`);
+    const dtoWithPw = dto as UpdateUserDto & { password?: string };
+    if (dtoWithPw.password) {
+      dtoWithPw.password = await argon2.hash(dtoWithPw.password);
     }
-    await this.userRepository.update(id, updateData);
+    Object.assign(user, dto);
+    await this.userRepository.save(user);
     return this.findOne(id);
   }
 

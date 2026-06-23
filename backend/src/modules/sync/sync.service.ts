@@ -8,13 +8,13 @@ import { OrdersService } from '../orders/orders.service';
 import { SyncPayloadDto } from './dto/sync-payload.dto';
 import { CreateOrderDto } from '../orders/dto/create-order.dto';
 
-interface SyncResult {
+export interface SyncResult {
   synced: number;
   skipped: number;
   errors: Array<{ localId: string; error: string }>;
 }
 
-interface PullResult {
+export interface PullResult {
   orders: Order[];
   products: Product[];
   inventoryItems: InventoryItem[];

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Branch } from '../../database/entities/branch.entity';
 import { Order, OrderStatus } from '../../database/entities/order.entity';
 import { CreateBranchDto } from './dto/create-branch.dto';
@@ -36,8 +36,9 @@ export class BranchService {
   }
 
   async update(id: string, dto: Partial<CreateBranchDto>): Promise<Branch> {
-    await this.findOne(id);
-    await this.branchRepository.update(id, dto as Partial<Branch>);
+    const branch = await this.findOne(id);
+    Object.assign(branch, dto);
+    await this.branchRepository.save(branch);
     return this.findOne(id);
   }
 
