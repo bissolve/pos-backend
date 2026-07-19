@@ -38,7 +38,19 @@ final appRouter = GoRouter(
           path: '/reports',
           builder: (context, state) => const SizedBox.shrink(),
         ),
+        GoRoute(
+          path: '/staff',
+          builder: (context, state) => const SizedBox.shrink(),
+        ),
       ],
+    ),
+    GoRoute(
+      path: '/order/delivery',
+      builder: (context, state) => const OrderScreen(
+        tableId: null,
+        tableNumber: null,
+        initialChannel: 'car_delivery',
+      ),
     ),
     GoRoute(
       path: '/order/:tableId',

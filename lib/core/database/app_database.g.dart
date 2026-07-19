@@ -81,6 +81,32 @@ class InventoryDaoManager {
           _db.attachedDatabase, _db.inventoryTransactions);
 }
 
+mixin _$StaffDaoMixin on DatabaseAccessor<AppDatabase> {
+  $StaffTable get staff => attachedDatabase.staff;
+  StaffDaoManager get managers => StaffDaoManager(this);
+}
+
+class StaffDaoManager {
+  final _$StaffDaoMixin _db;
+  StaffDaoManager(this._db);
+  $$StaffTableTableManager get staff =>
+      $$StaffTableTableManager(_db.attachedDatabase, _db.staff);
+}
+
+mixin _$RecipeDaoMixin on DatabaseAccessor<AppDatabase> {
+  $RecipeIngredientsTable get recipeIngredients =>
+      attachedDatabase.recipeIngredients;
+  RecipeDaoManager get managers => RecipeDaoManager(this);
+}
+
+class RecipeDaoManager {
+  final _$RecipeDaoMixin _db;
+  RecipeDaoManager(this._db);
+  $$RecipeIngredientsTableTableManager get recipeIngredients =>
+      $$RecipeIngredientsTableTableManager(
+          _db.attachedDatabase, _db.recipeIngredients);
+}
+
 class $CategoriesTable extends Categories
     with TableInfo<$CategoriesTable, Category> {
   @override
@@ -1953,6 +1979,24 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
       type: DriftSqlType.dateTime,
       requiredDuringInsert: false,
       defaultValue: currentDateAndTime);
+  static const VerificationMeta _syncedAtMeta =
+      const VerificationMeta('syncedAt');
+  @override
+  late final GeneratedColumn<DateTime> syncedAt = GeneratedColumn<DateTime>(
+      'synced_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _waiterIdMeta =
+      const VerificationMeta('waiterId');
+  @override
+  late final GeneratedColumn<int> waiterId = GeneratedColumn<int>(
+      'waiter_id', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _deliveryBoyIdMeta =
+      const VerificationMeta('deliveryBoyId');
+  @override
+  late final GeneratedColumn<int> deliveryBoyId = GeneratedColumn<int>(
+      'delivery_boy_id', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -1970,7 +2014,10 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         deliveryFee,
         externalOrderId,
         createdAt,
-        updatedAt
+        updatedAt,
+        syncedAt,
+        waiterId,
+        deliveryBoyId
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2061,6 +2108,20 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
       context.handle(_updatedAtMeta,
           updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
     }
+    if (data.containsKey('synced_at')) {
+      context.handle(_syncedAtMeta,
+          syncedAt.isAcceptableOrUnknown(data['synced_at']!, _syncedAtMeta));
+    }
+    if (data.containsKey('waiter_id')) {
+      context.handle(_waiterIdMeta,
+          waiterId.isAcceptableOrUnknown(data['waiter_id']!, _waiterIdMeta));
+    }
+    if (data.containsKey('delivery_boy_id')) {
+      context.handle(
+          _deliveryBoyIdMeta,
+          deliveryBoyId.isAcceptableOrUnknown(
+              data['delivery_boy_id']!, _deliveryBoyIdMeta));
+    }
     return context;
   }
 
@@ -2102,6 +2163,12 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
           .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
       updatedAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+      syncedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}synced_at']),
+      waiterId: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}waiter_id']),
+      deliveryBoyId: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}delivery_boy_id']),
     );
   }
 
@@ -2128,6 +2195,9 @@ class Order extends DataClass implements Insertable<Order> {
   final String? externalOrderId;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final DateTime? syncedAt;
+  final int? waiterId;
+  final int? deliveryBoyId;
   const Order(
       {required this.id,
       required this.orderNumber,
@@ -2144,7 +2214,10 @@ class Order extends DataClass implements Insertable<Order> {
       required this.deliveryFee,
       this.externalOrderId,
       required this.createdAt,
-      required this.updatedAt});
+      required this.updatedAt,
+      this.syncedAt,
+      this.waiterId,
+      this.deliveryBoyId});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -2176,6 +2249,15 @@ class Order extends DataClass implements Insertable<Order> {
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || syncedAt != null) {
+      map['synced_at'] = Variable<DateTime>(syncedAt);
+    }
+    if (!nullToAbsent || waiterId != null) {
+      map['waiter_id'] = Variable<int>(waiterId);
+    }
+    if (!nullToAbsent || deliveryBoyId != null) {
+      map['delivery_boy_id'] = Variable<int>(deliveryBoyId);
+    }
     return map;
   }
 
@@ -2208,6 +2290,15 @@ class Order extends DataClass implements Insertable<Order> {
           : Value(externalOrderId),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
+      syncedAt: syncedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncedAt),
+      waiterId: waiterId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(waiterId),
+      deliveryBoyId: deliveryBoyId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deliveryBoyId),
     );
   }
 
@@ -2231,6 +2322,9 @@ class Order extends DataClass implements Insertable<Order> {
       externalOrderId: serializer.fromJson<String?>(json['externalOrderId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      syncedAt: serializer.fromJson<DateTime?>(json['syncedAt']),
+      waiterId: serializer.fromJson<int?>(json['waiterId']),
+      deliveryBoyId: serializer.fromJson<int?>(json['deliveryBoyId']),
     );
   }
   @override
@@ -2253,6 +2347,9 @@ class Order extends DataClass implements Insertable<Order> {
       'externalOrderId': serializer.toJson<String?>(externalOrderId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'syncedAt': serializer.toJson<DateTime?>(syncedAt),
+      'waiterId': serializer.toJson<int?>(waiterId),
+      'deliveryBoyId': serializer.toJson<int?>(deliveryBoyId),
     };
   }
 
@@ -2272,7 +2369,10 @@ class Order extends DataClass implements Insertable<Order> {
           double? deliveryFee,
           Value<String?> externalOrderId = const Value.absent(),
           DateTime? createdAt,
-          DateTime? updatedAt}) =>
+          DateTime? updatedAt,
+          Value<DateTime?> syncedAt = const Value.absent(),
+          Value<int?> waiterId = const Value.absent(),
+          Value<int?> deliveryBoyId = const Value.absent()}) =>
       Order(
         id: id ?? this.id,
         orderNumber: orderNumber ?? this.orderNumber,
@@ -2295,6 +2395,10 @@ class Order extends DataClass implements Insertable<Order> {
             : this.externalOrderId,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
+        syncedAt: syncedAt.present ? syncedAt.value : this.syncedAt,
+        waiterId: waiterId.present ? waiterId.value : this.waiterId,
+        deliveryBoyId:
+            deliveryBoyId.present ? deliveryBoyId.value : this.deliveryBoyId,
       );
   Order copyWithCompanion(OrdersCompanion data) {
     return Order(
@@ -2326,6 +2430,11 @@ class Order extends DataClass implements Insertable<Order> {
           : this.externalOrderId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      syncedAt: data.syncedAt.present ? data.syncedAt.value : this.syncedAt,
+      waiterId: data.waiterId.present ? data.waiterId.value : this.waiterId,
+      deliveryBoyId: data.deliveryBoyId.present
+          ? data.deliveryBoyId.value
+          : this.deliveryBoyId,
     );
   }
 
@@ -2347,7 +2456,10 @@ class Order extends DataClass implements Insertable<Order> {
           ..write('deliveryFee: $deliveryFee, ')
           ..write('externalOrderId: $externalOrderId, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('syncedAt: $syncedAt, ')
+          ..write('waiterId: $waiterId, ')
+          ..write('deliveryBoyId: $deliveryBoyId')
           ..write(')'))
         .toString();
   }
@@ -2369,7 +2481,10 @@ class Order extends DataClass implements Insertable<Order> {
       deliveryFee,
       externalOrderId,
       createdAt,
-      updatedAt);
+      updatedAt,
+      syncedAt,
+      waiterId,
+      deliveryBoyId);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2389,7 +2504,10 @@ class Order extends DataClass implements Insertable<Order> {
           other.deliveryFee == this.deliveryFee &&
           other.externalOrderId == this.externalOrderId &&
           other.createdAt == this.createdAt &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.syncedAt == this.syncedAt &&
+          other.waiterId == this.waiterId &&
+          other.deliveryBoyId == this.deliveryBoyId);
 }
 
 class OrdersCompanion extends UpdateCompanion<Order> {
@@ -2409,6 +2527,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
   final Value<String?> externalOrderId;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
+  final Value<DateTime?> syncedAt;
+  final Value<int?> waiterId;
+  final Value<int?> deliveryBoyId;
   const OrdersCompanion({
     this.id = const Value.absent(),
     this.orderNumber = const Value.absent(),
@@ -2426,6 +2547,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.externalOrderId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.syncedAt = const Value.absent(),
+    this.waiterId = const Value.absent(),
+    this.deliveryBoyId = const Value.absent(),
   });
   OrdersCompanion.insert({
     this.id = const Value.absent(),
@@ -2444,6 +2568,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.externalOrderId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.syncedAt = const Value.absent(),
+    this.waiterId = const Value.absent(),
+    this.deliveryBoyId = const Value.absent(),
   }) : orderNumber = Value(orderNumber);
   static Insertable<Order> custom({
     Expression<int>? id,
@@ -2462,6 +2589,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Expression<String>? externalOrderId,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
+    Expression<DateTime>? syncedAt,
+    Expression<int>? waiterId,
+    Expression<int>? deliveryBoyId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2480,6 +2610,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       if (externalOrderId != null) 'external_order_id': externalOrderId,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (syncedAt != null) 'synced_at': syncedAt,
+      if (waiterId != null) 'waiter_id': waiterId,
+      if (deliveryBoyId != null) 'delivery_boy_id': deliveryBoyId,
     });
   }
 
@@ -2499,7 +2632,10 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       Value<double>? deliveryFee,
       Value<String?>? externalOrderId,
       Value<DateTime>? createdAt,
-      Value<DateTime>? updatedAt}) {
+      Value<DateTime>? updatedAt,
+      Value<DateTime?>? syncedAt,
+      Value<int?>? waiterId,
+      Value<int?>? deliveryBoyId}) {
     return OrdersCompanion(
       id: id ?? this.id,
       orderNumber: orderNumber ?? this.orderNumber,
@@ -2517,6 +2653,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       externalOrderId: externalOrderId ?? this.externalOrderId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      syncedAt: syncedAt ?? this.syncedAt,
+      waiterId: waiterId ?? this.waiterId,
+      deliveryBoyId: deliveryBoyId ?? this.deliveryBoyId,
     );
   }
 
@@ -2571,6 +2710,15 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
+    if (syncedAt.present) {
+      map['synced_at'] = Variable<DateTime>(syncedAt.value);
+    }
+    if (waiterId.present) {
+      map['waiter_id'] = Variable<int>(waiterId.value);
+    }
+    if (deliveryBoyId.present) {
+      map['delivery_boy_id'] = Variable<int>(deliveryBoyId.value);
+    }
     return map;
   }
 
@@ -2592,7 +2740,10 @@ class OrdersCompanion extends UpdateCompanion<Order> {
           ..write('deliveryFee: $deliveryFee, ')
           ..write('externalOrderId: $externalOrderId, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('syncedAt: $syncedAt, ')
+          ..write('waiterId: $waiterId, ')
+          ..write('deliveryBoyId: $deliveryBoyId')
           ..write(')'))
         .toString();
   }
@@ -3984,6 +4135,620 @@ class InventoryTransactionsCompanion
   }
 }
 
+class $StaffTable extends Staff with TableInfo<$StaffTable, StaffMember> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StaffTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+      'id', aliasedName, false,
+      hasAutoIncrement: true,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('PRIMARY KEY AUTOINCREMENT'));
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+      'name', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 100),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _phoneMeta = const VerificationMeta('phone');
+  @override
+  late final GeneratedColumn<String> phone = GeneratedColumn<String>(
+      'phone', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+      'role', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _isActiveMeta =
+      const VerificationMeta('isActive');
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+      'is_active', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_active" IN (0, 1))'),
+      defaultValue: const Constant(true));
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [id, name, phone, role, isActive, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'staff';
+  @override
+  VerificationContext validateIntegrity(Insertable<StaffMember> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('phone')) {
+      context.handle(
+          _phoneMeta, phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta));
+    }
+    if (data.containsKey('role')) {
+      context.handle(
+          _roleMeta, role.isAcceptableOrUnknown(data['role']!, _roleMeta));
+    } else if (isInserting) {
+      context.missing(_roleMeta);
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(_isActiveMeta,
+          isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StaffMember map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StaffMember(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}id'])!,
+      name: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      phone: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}phone']),
+      role: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}role'])!,
+      isActive: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_active'])!,
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+    );
+  }
+
+  @override
+  $StaffTable createAlias(String alias) {
+    return $StaffTable(attachedDatabase, alias);
+  }
+}
+
+class StaffMember extends DataClass implements Insertable<StaffMember> {
+  final int id;
+  final String name;
+  final String? phone;
+  final String role;
+  final bool isActive;
+  final DateTime createdAt;
+  const StaffMember(
+      {required this.id,
+      required this.name,
+      this.phone,
+      required this.role,
+      required this.isActive,
+      required this.createdAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || phone != null) {
+      map['phone'] = Variable<String>(phone);
+    }
+    map['role'] = Variable<String>(role);
+    map['is_active'] = Variable<bool>(isActive);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  StaffCompanion toCompanion(bool nullToAbsent) {
+    return StaffCompanion(
+      id: Value(id),
+      name: Value(name),
+      phone:
+          phone == null && nullToAbsent ? const Value.absent() : Value(phone),
+      role: Value(role),
+      isActive: Value(isActive),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory StaffMember.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StaffMember(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      phone: serializer.fromJson<String?>(json['phone']),
+      role: serializer.fromJson<String>(json['role']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'phone': serializer.toJson<String?>(phone),
+      'role': serializer.toJson<String>(role),
+      'isActive': serializer.toJson<bool>(isActive),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  StaffMember copyWith(
+          {int? id,
+          String? name,
+          Value<String?> phone = const Value.absent(),
+          String? role,
+          bool? isActive,
+          DateTime? createdAt}) =>
+      StaffMember(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        phone: phone.present ? phone.value : this.phone,
+        role: role ?? this.role,
+        isActive: isActive ?? this.isActive,
+        createdAt: createdAt ?? this.createdAt,
+      );
+  StaffMember copyWithCompanion(StaffCompanion data) {
+    return StaffMember(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      phone: data.phone.present ? data.phone.value : this.phone,
+      role: data.role.present ? data.role.value : this.role,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StaffMember(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('phone: $phone, ')
+          ..write('role: $role, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, phone, role, isActive, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StaffMember &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.phone == this.phone &&
+          other.role == this.role &&
+          other.isActive == this.isActive &&
+          other.createdAt == this.createdAt);
+}
+
+class StaffCompanion extends UpdateCompanion<StaffMember> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String?> phone;
+  final Value<String> role;
+  final Value<bool> isActive;
+  final Value<DateTime> createdAt;
+  const StaffCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.phone = const Value.absent(),
+    this.role = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  StaffCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    this.phone = const Value.absent(),
+    required String role,
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  })  : name = Value(name),
+        role = Value(role);
+  static Insertable<StaffMember> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? phone,
+    Expression<String>? role,
+    Expression<bool>? isActive,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (phone != null) 'phone': phone,
+      if (role != null) 'role': role,
+      if (isActive != null) 'is_active': isActive,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  StaffCompanion copyWith(
+      {Value<int>? id,
+      Value<String>? name,
+      Value<String?>? phone,
+      Value<String>? role,
+      Value<bool>? isActive,
+      Value<DateTime>? createdAt}) {
+    return StaffCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      phone: phone ?? this.phone,
+      role: role ?? this.role,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (phone.present) {
+      map['phone'] = Variable<String>(phone.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StaffCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('phone: $phone, ')
+          ..write('role: $role, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RecipeIngredientsTable extends RecipeIngredients
+    with TableInfo<$RecipeIngredientsTable, RecipeIngredient> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RecipeIngredientsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+      'id', aliasedName, false,
+      hasAutoIncrement: true,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('PRIMARY KEY AUTOINCREMENT'));
+  static const VerificationMeta _menuItemIdMeta =
+      const VerificationMeta('menuItemId');
+  @override
+  late final GeneratedColumn<int> menuItemId = GeneratedColumn<int>(
+      'menu_item_id', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _inventoryItemIdMeta =
+      const VerificationMeta('inventoryItemId');
+  @override
+  late final GeneratedColumn<int> inventoryItemId = GeneratedColumn<int>(
+      'inventory_item_id', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _quantityPerUnitMeta =
+      const VerificationMeta('quantityPerUnit');
+  @override
+  late final GeneratedColumn<double> quantityPerUnit = GeneratedColumn<double>(
+      'quantity_per_unit', aliasedName, false,
+      type: DriftSqlType.double, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [id, menuItemId, inventoryItemId, quantityPerUnit];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'recipe_ingredients';
+  @override
+  VerificationContext validateIntegrity(Insertable<RecipeIngredient> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('menu_item_id')) {
+      context.handle(
+          _menuItemIdMeta,
+          menuItemId.isAcceptableOrUnknown(
+              data['menu_item_id']!, _menuItemIdMeta));
+    } else if (isInserting) {
+      context.missing(_menuItemIdMeta);
+    }
+    if (data.containsKey('inventory_item_id')) {
+      context.handle(
+          _inventoryItemIdMeta,
+          inventoryItemId.isAcceptableOrUnknown(
+              data['inventory_item_id']!, _inventoryItemIdMeta));
+    } else if (isInserting) {
+      context.missing(_inventoryItemIdMeta);
+    }
+    if (data.containsKey('quantity_per_unit')) {
+      context.handle(
+          _quantityPerUnitMeta,
+          quantityPerUnit.isAcceptableOrUnknown(
+              data['quantity_per_unit']!, _quantityPerUnitMeta));
+    } else if (isInserting) {
+      context.missing(_quantityPerUnitMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+        {menuItemId, inventoryItemId},
+      ];
+  @override
+  RecipeIngredient map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RecipeIngredient(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}id'])!,
+      menuItemId: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}menu_item_id'])!,
+      inventoryItemId: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}inventory_item_id'])!,
+      quantityPerUnit: attachedDatabase.typeMapping.read(
+          DriftSqlType.double, data['${effectivePrefix}quantity_per_unit'])!,
+    );
+  }
+
+  @override
+  $RecipeIngredientsTable createAlias(String alias) {
+    return $RecipeIngredientsTable(attachedDatabase, alias);
+  }
+}
+
+class RecipeIngredient extends DataClass
+    implements Insertable<RecipeIngredient> {
+  final int id;
+  final int menuItemId;
+  final int inventoryItemId;
+  final double quantityPerUnit;
+  const RecipeIngredient(
+      {required this.id,
+      required this.menuItemId,
+      required this.inventoryItemId,
+      required this.quantityPerUnit});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['menu_item_id'] = Variable<int>(menuItemId);
+    map['inventory_item_id'] = Variable<int>(inventoryItemId);
+    map['quantity_per_unit'] = Variable<double>(quantityPerUnit);
+    return map;
+  }
+
+  RecipeIngredientsCompanion toCompanion(bool nullToAbsent) {
+    return RecipeIngredientsCompanion(
+      id: Value(id),
+      menuItemId: Value(menuItemId),
+      inventoryItemId: Value(inventoryItemId),
+      quantityPerUnit: Value(quantityPerUnit),
+    );
+  }
+
+  factory RecipeIngredient.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RecipeIngredient(
+      id: serializer.fromJson<int>(json['id']),
+      menuItemId: serializer.fromJson<int>(json['menuItemId']),
+      inventoryItemId: serializer.fromJson<int>(json['inventoryItemId']),
+      quantityPerUnit: serializer.fromJson<double>(json['quantityPerUnit']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'menuItemId': serializer.toJson<int>(menuItemId),
+      'inventoryItemId': serializer.toJson<int>(inventoryItemId),
+      'quantityPerUnit': serializer.toJson<double>(quantityPerUnit),
+    };
+  }
+
+  RecipeIngredient copyWith(
+          {int? id,
+          int? menuItemId,
+          int? inventoryItemId,
+          double? quantityPerUnit}) =>
+      RecipeIngredient(
+        id: id ?? this.id,
+        menuItemId: menuItemId ?? this.menuItemId,
+        inventoryItemId: inventoryItemId ?? this.inventoryItemId,
+        quantityPerUnit: quantityPerUnit ?? this.quantityPerUnit,
+      );
+  RecipeIngredient copyWithCompanion(RecipeIngredientsCompanion data) {
+    return RecipeIngredient(
+      id: data.id.present ? data.id.value : this.id,
+      menuItemId:
+          data.menuItemId.present ? data.menuItemId.value : this.menuItemId,
+      inventoryItemId: data.inventoryItemId.present
+          ? data.inventoryItemId.value
+          : this.inventoryItemId,
+      quantityPerUnit: data.quantityPerUnit.present
+          ? data.quantityPerUnit.value
+          : this.quantityPerUnit,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecipeIngredient(')
+          ..write('id: $id, ')
+          ..write('menuItemId: $menuItemId, ')
+          ..write('inventoryItemId: $inventoryItemId, ')
+          ..write('quantityPerUnit: $quantityPerUnit')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, menuItemId, inventoryItemId, quantityPerUnit);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RecipeIngredient &&
+          other.id == this.id &&
+          other.menuItemId == this.menuItemId &&
+          other.inventoryItemId == this.inventoryItemId &&
+          other.quantityPerUnit == this.quantityPerUnit);
+}
+
+class RecipeIngredientsCompanion extends UpdateCompanion<RecipeIngredient> {
+  final Value<int> id;
+  final Value<int> menuItemId;
+  final Value<int> inventoryItemId;
+  final Value<double> quantityPerUnit;
+  const RecipeIngredientsCompanion({
+    this.id = const Value.absent(),
+    this.menuItemId = const Value.absent(),
+    this.inventoryItemId = const Value.absent(),
+    this.quantityPerUnit = const Value.absent(),
+  });
+  RecipeIngredientsCompanion.insert({
+    this.id = const Value.absent(),
+    required int menuItemId,
+    required int inventoryItemId,
+    required double quantityPerUnit,
+  })  : menuItemId = Value(menuItemId),
+        inventoryItemId = Value(inventoryItemId),
+        quantityPerUnit = Value(quantityPerUnit);
+  static Insertable<RecipeIngredient> custom({
+    Expression<int>? id,
+    Expression<int>? menuItemId,
+    Expression<int>? inventoryItemId,
+    Expression<double>? quantityPerUnit,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (menuItemId != null) 'menu_item_id': menuItemId,
+      if (inventoryItemId != null) 'inventory_item_id': inventoryItemId,
+      if (quantityPerUnit != null) 'quantity_per_unit': quantityPerUnit,
+    });
+  }
+
+  RecipeIngredientsCompanion copyWith(
+      {Value<int>? id,
+      Value<int>? menuItemId,
+      Value<int>? inventoryItemId,
+      Value<double>? quantityPerUnit}) {
+    return RecipeIngredientsCompanion(
+      id: id ?? this.id,
+      menuItemId: menuItemId ?? this.menuItemId,
+      inventoryItemId: inventoryItemId ?? this.inventoryItemId,
+      quantityPerUnit: quantityPerUnit ?? this.quantityPerUnit,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (menuItemId.present) {
+      map['menu_item_id'] = Variable<int>(menuItemId.value);
+    }
+    if (inventoryItemId.present) {
+      map['inventory_item_id'] = Variable<int>(inventoryItemId.value);
+    }
+    if (quantityPerUnit.present) {
+      map['quantity_per_unit'] = Variable<double>(quantityPerUnit.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecipeIngredientsCompanion(')
+          ..write('id: $id, ')
+          ..write('menuItemId: $menuItemId, ')
+          ..write('inventoryItemId: $inventoryItemId, ')
+          ..write('quantityPerUnit: $quantityPerUnit')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4001,10 +4766,15 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $InventoryItemsTable inventoryItems = $InventoryItemsTable(this);
   late final $InventoryTransactionsTable inventoryTransactions =
       $InventoryTransactionsTable(this);
+  late final $StaffTable staff = $StaffTable(this);
+  late final $RecipeIngredientsTable recipeIngredients =
+      $RecipeIngredientsTable(this);
   late final MenuDao menuDao = MenuDao(this as AppDatabase);
   late final TablesDao tablesDao = TablesDao(this as AppDatabase);
   late final OrdersDao ordersDao = OrdersDao(this as AppDatabase);
   late final InventoryDao inventoryDao = InventoryDao(this as AppDatabase);
+  late final StaffDao staffDao = StaffDao(this as AppDatabase);
+  late final RecipeDao recipeDao = RecipeDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4019,7 +4789,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         orderItems,
         orderItemModifiers,
         inventoryItems,
-        inventoryTransactions
+        inventoryTransactions,
+        staff,
+        recipeIngredients
       ];
 }
 
@@ -4959,6 +5731,9 @@ typedef $$OrdersTableCreateCompanionBuilder = OrdersCompanion Function({
   Value<String?> externalOrderId,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
+  Value<DateTime?> syncedAt,
+  Value<int?> waiterId,
+  Value<int?> deliveryBoyId,
 });
 typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
   Value<int> id,
@@ -4977,6 +5752,9 @@ typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
   Value<String?> externalOrderId,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
+  Value<DateTime?> syncedAt,
+  Value<int?> waiterId,
+  Value<int?> deliveryBoyId,
 });
 
 class $$OrdersTableFilterComposer
@@ -5037,6 +5815,15 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<DateTime> get updatedAt => $composableBuilder(
       column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get syncedAt => $composableBuilder(
+      column: $table.syncedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get waiterId => $composableBuilder(
+      column: $table.waiterId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get deliveryBoyId => $composableBuilder(
+      column: $table.deliveryBoyId, builder: (column) => ColumnFilters(column));
 }
 
 class $$OrdersTableOrderingComposer
@@ -5100,6 +5887,16 @@ class $$OrdersTableOrderingComposer
 
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
       column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get syncedAt => $composableBuilder(
+      column: $table.syncedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get waiterId => $composableBuilder(
+      column: $table.waiterId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get deliveryBoyId => $composableBuilder(
+      column: $table.deliveryBoyId,
+      builder: (column) => ColumnOrderings(column));
 }
 
 class $$OrdersTableAnnotationComposer
@@ -5158,6 +5955,15 @@ class $$OrdersTableAnnotationComposer
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get syncedAt =>
+      $composableBuilder(column: $table.syncedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get waiterId =>
+      $composableBuilder(column: $table.waiterId, builder: (column) => column);
+
+  GeneratedColumn<int> get deliveryBoyId => $composableBuilder(
+      column: $table.deliveryBoyId, builder: (column) => column);
 }
 
 class $$OrdersTableTableManager extends RootTableManager<
@@ -5199,6 +6005,9 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<String?> externalOrderId = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
+            Value<DateTime?> syncedAt = const Value.absent(),
+            Value<int?> waiterId = const Value.absent(),
+            Value<int?> deliveryBoyId = const Value.absent(),
           }) =>
               OrdersCompanion(
             id: id,
@@ -5217,6 +6026,9 @@ class $$OrdersTableTableManager extends RootTableManager<
             externalOrderId: externalOrderId,
             createdAt: createdAt,
             updatedAt: updatedAt,
+            syncedAt: syncedAt,
+            waiterId: waiterId,
+            deliveryBoyId: deliveryBoyId,
           ),
           createCompanionCallback: ({
             Value<int> id = const Value.absent(),
@@ -5235,6 +6047,9 @@ class $$OrdersTableTableManager extends RootTableManager<
             Value<String?> externalOrderId = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
+            Value<DateTime?> syncedAt = const Value.absent(),
+            Value<int?> waiterId = const Value.absent(),
+            Value<int?> deliveryBoyId = const Value.absent(),
           }) =>
               OrdersCompanion.insert(
             id: id,
@@ -5253,6 +6068,9 @@ class $$OrdersTableTableManager extends RootTableManager<
             externalOrderId: externalOrderId,
             createdAt: createdAt,
             updatedAt: updatedAt,
+            syncedAt: syncedAt,
+            waiterId: waiterId,
+            deliveryBoyId: deliveryBoyId,
           ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
@@ -6023,6 +6841,337 @@ typedef $$InventoryTransactionsTableProcessedTableManager
         ),
         InventoryTransaction,
         PrefetchHooks Function()>;
+typedef $$StaffTableCreateCompanionBuilder = StaffCompanion Function({
+  Value<int> id,
+  required String name,
+  Value<String?> phone,
+  required String role,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+});
+typedef $$StaffTableUpdateCompanionBuilder = StaffCompanion Function({
+  Value<int> id,
+  Value<String> name,
+  Value<String?> phone,
+  Value<String> role,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+});
+
+class $$StaffTableFilterComposer extends Composer<_$AppDatabase, $StaffTable> {
+  $$StaffTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get phone => $composableBuilder(
+      column: $table.phone, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get role => $composableBuilder(
+      column: $table.role, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$StaffTableOrderingComposer
+    extends Composer<_$AppDatabase, $StaffTable> {
+  $$StaffTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get phone => $composableBuilder(
+      column: $table.phone, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get role => $composableBuilder(
+      column: $table.role, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$StaffTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StaffTable> {
+  $$StaffTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get phone =>
+      $composableBuilder(column: $table.phone, builder: (column) => column);
+
+  GeneratedColumn<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$StaffTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $StaffTable,
+    StaffMember,
+    $$StaffTableFilterComposer,
+    $$StaffTableOrderingComposer,
+    $$StaffTableAnnotationComposer,
+    $$StaffTableCreateCompanionBuilder,
+    $$StaffTableUpdateCompanionBuilder,
+    (StaffMember, BaseReferences<_$AppDatabase, $StaffTable, StaffMember>),
+    StaffMember,
+    PrefetchHooks Function()> {
+  $$StaffTableTableManager(_$AppDatabase db, $StaffTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StaffTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StaffTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StaffTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<String?> phone = const Value.absent(),
+            Value<String> role = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+          }) =>
+              StaffCompanion(
+            id: id,
+            name: name,
+            phone: phone,
+            role: role,
+            isActive: isActive,
+            createdAt: createdAt,
+          ),
+          createCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            required String name,
+            Value<String?> phone = const Value.absent(),
+            required String role,
+            Value<bool> isActive = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+          }) =>
+              StaffCompanion.insert(
+            id: id,
+            name: name,
+            phone: phone,
+            role: role,
+            isActive: isActive,
+            createdAt: createdAt,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$StaffTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $StaffTable,
+    StaffMember,
+    $$StaffTableFilterComposer,
+    $$StaffTableOrderingComposer,
+    $$StaffTableAnnotationComposer,
+    $$StaffTableCreateCompanionBuilder,
+    $$StaffTableUpdateCompanionBuilder,
+    (StaffMember, BaseReferences<_$AppDatabase, $StaffTable, StaffMember>),
+    StaffMember,
+    PrefetchHooks Function()>;
+typedef $$RecipeIngredientsTableCreateCompanionBuilder
+    = RecipeIngredientsCompanion Function({
+  Value<int> id,
+  required int menuItemId,
+  required int inventoryItemId,
+  required double quantityPerUnit,
+});
+typedef $$RecipeIngredientsTableUpdateCompanionBuilder
+    = RecipeIngredientsCompanion Function({
+  Value<int> id,
+  Value<int> menuItemId,
+  Value<int> inventoryItemId,
+  Value<double> quantityPerUnit,
+});
+
+class $$RecipeIngredientsTableFilterComposer
+    extends Composer<_$AppDatabase, $RecipeIngredientsTable> {
+  $$RecipeIngredientsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get menuItemId => $composableBuilder(
+      column: $table.menuItemId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get inventoryItemId => $composableBuilder(
+      column: $table.inventoryItemId,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get quantityPerUnit => $composableBuilder(
+      column: $table.quantityPerUnit,
+      builder: (column) => ColumnFilters(column));
+}
+
+class $$RecipeIngredientsTableOrderingComposer
+    extends Composer<_$AppDatabase, $RecipeIngredientsTable> {
+  $$RecipeIngredientsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get menuItemId => $composableBuilder(
+      column: $table.menuItemId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get inventoryItemId => $composableBuilder(
+      column: $table.inventoryItemId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get quantityPerUnit => $composableBuilder(
+      column: $table.quantityPerUnit,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $$RecipeIngredientsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RecipeIngredientsTable> {
+  $$RecipeIngredientsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get menuItemId => $composableBuilder(
+      column: $table.menuItemId, builder: (column) => column);
+
+  GeneratedColumn<int> get inventoryItemId => $composableBuilder(
+      column: $table.inventoryItemId, builder: (column) => column);
+
+  GeneratedColumn<double> get quantityPerUnit => $composableBuilder(
+      column: $table.quantityPerUnit, builder: (column) => column);
+}
+
+class $$RecipeIngredientsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $RecipeIngredientsTable,
+    RecipeIngredient,
+    $$RecipeIngredientsTableFilterComposer,
+    $$RecipeIngredientsTableOrderingComposer,
+    $$RecipeIngredientsTableAnnotationComposer,
+    $$RecipeIngredientsTableCreateCompanionBuilder,
+    $$RecipeIngredientsTableUpdateCompanionBuilder,
+    (
+      RecipeIngredient,
+      BaseReferences<_$AppDatabase, $RecipeIngredientsTable, RecipeIngredient>
+    ),
+    RecipeIngredient,
+    PrefetchHooks Function()> {
+  $$RecipeIngredientsTableTableManager(
+      _$AppDatabase db, $RecipeIngredientsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RecipeIngredientsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RecipeIngredientsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RecipeIngredientsTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<int> menuItemId = const Value.absent(),
+            Value<int> inventoryItemId = const Value.absent(),
+            Value<double> quantityPerUnit = const Value.absent(),
+          }) =>
+              RecipeIngredientsCompanion(
+            id: id,
+            menuItemId: menuItemId,
+            inventoryItemId: inventoryItemId,
+            quantityPerUnit: quantityPerUnit,
+          ),
+          createCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            required int menuItemId,
+            required int inventoryItemId,
+            required double quantityPerUnit,
+          }) =>
+              RecipeIngredientsCompanion.insert(
+            id: id,
+            menuItemId: menuItemId,
+            inventoryItemId: inventoryItemId,
+            quantityPerUnit: quantityPerUnit,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$RecipeIngredientsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $RecipeIngredientsTable,
+    RecipeIngredient,
+    $$RecipeIngredientsTableFilterComposer,
+    $$RecipeIngredientsTableOrderingComposer,
+    $$RecipeIngredientsTableAnnotationComposer,
+    $$RecipeIngredientsTableCreateCompanionBuilder,
+    $$RecipeIngredientsTableUpdateCompanionBuilder,
+    (
+      RecipeIngredient,
+      BaseReferences<_$AppDatabase, $RecipeIngredientsTable, RecipeIngredient>
+    ),
+    RecipeIngredient,
+    PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6047,4 +7196,8 @@ class $AppDatabaseManager {
       $$InventoryItemsTableTableManager(_db, _db.inventoryItems);
   $$InventoryTransactionsTableTableManager get inventoryTransactions =>
       $$InventoryTransactionsTableTableManager(_db, _db.inventoryTransactions);
+  $$StaffTableTableManager get staff =>
+      $$StaffTableTableManager(_db, _db.staff);
+  $$RecipeIngredientsTableTableManager get recipeIngredients =>
+      $$RecipeIngredientsTableTableManager(_db, _db.recipeIngredients);
 }

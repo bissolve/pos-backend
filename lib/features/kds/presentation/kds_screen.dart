@@ -269,10 +269,29 @@ class _KdsCardState extends ConsumerState<_KdsCard> {
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(item.name,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13)),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(item.name,
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 13)),
+                                      if (item.notes != null &&
+                                          item.notes!.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                              top: 2),
+                                          child: Text(
+                                              'Note: "${item.notes}"',
+                                              style: const TextStyle(
+                                                  color: AppTheme.warning,
+                                                  fontSize: 11,
+                                                  fontStyle:
+                                                      FontStyle.italic)),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),

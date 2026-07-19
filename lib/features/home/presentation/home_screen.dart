@@ -9,7 +9,11 @@ import '../../ordering/presentation/orders_list_screen.dart';
 import '../../menu/presentation/menu_screen.dart';
 import '../../inventory/presentation/inventory_screen.dart';
 import '../../kds/presentation/kds_screen.dart';
+import '../../notifications/presentation/new_order_banner.dart';
+import '../../printing/presentation/printer_settings_screen.dart';
+import '../../printing/providers/printer_provider.dart';
 import '../../reports/presentation/reports_screen.dart';
+import '../../staff/presentation/staff_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   final Widget child;
@@ -29,6 +33,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     (icon: Icons.inventory_2_rounded, label: 'Inventory', path: '/inventory'),
     (icon: Icons.kitchen_rounded, label: 'Kitchen', path: '/kds'),
     (icon: Icons.bar_chart_rounded, label: 'Reports', path: '/reports'),
+    (icon: Icons.badge_rounded, label: 'Staff', path: '/staff'),
   ];
 
   static const _screens = <Widget>[
@@ -38,6 +43,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     InventoryScreen(),
     KdsScreen(),
     ReportsScreen(),
+    StaffScreen(),
   ];
 
   @override
@@ -45,15 +51,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final db = ref.watch(dbProvider);
 
     return Scaffold(
-      body: Row(
-        children: [
-          _SideNav(
-            selected: _selectedIndex,
-            onSelect: (i) => setState(() => _selectedIndex = i),
-            db: db,
-          ),
-          Expanded(child: _screens[_selectedIndex]),
-        ],
+      body: NewOrderBannerOverlay(
+        child: Row(
+          children: [
+            _SideNav(
+              selected: _selectedIndex,
+              onSelect: (i) => setState(() => _selectedIndex = i),
+              db: db,
+            ),
+            Expanded(child: _screens[_selectedIndex]),
+          ],
+        ),
       ),
     );
   }
@@ -76,6 +84,7 @@ class _SideNav extends ConsumerWidget {
       (icon: Icons.inventory_2_rounded, label: 'Inventory'),
       (icon: Icons.kitchen_rounded, label: 'Kitchen'),
       (icon: Icons.bar_chart_rounded, label: 'Reports'),
+      (icon: Icons.badge_rounded, label: 'Staff'),
     ];
 
     return Container(
@@ -147,6 +156,24 @@ class _SideNav extends ConsumerWidget {
             );
           }),
           const Spacer(),
+          Consumer(
+            builder: (context, ref, _) {
+              final printer = ref.watch(printerProvider);
+              return IconButton(
+                icon: Icon(
+                  printer.connected ? Icons.print : Icons.print_outlined,
+                  color: printer.connected
+                      ? AppTheme.secondary
+                      : Colors.white38,
+                  size: 20,
+                ),
+                tooltip: 'Printer Settings',
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                        builder: (_) => const PrinterSettingsScreen())),
+              );
+            },
+          ),
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: IconButton(

@@ -1,0 +1,23 @@
+# Reverse proxy + automatic HTTPS for the POS backend, for a single-VM deploy
+# (see backend/deploy/README.md). Replace pos.yourdomain.com with your real
+# domain, point its A record at the VM's public IP, then:
+#   sudo cp Caddyfile /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+#
+# Caddy's reverse_proxy does not buffer or transform the request body, which
+# matters here: backend/src/main.ts enables rawBody: true so the Talabat/Noon
+# webhook HMAC signatures (backend/src/modules/webhook/webhook.controller.ts)
+# can verify against the exact bytes the aggregator signed. It also forwards
+# WebSocket upgrade requests (Connection/Upgrade headers) transparently, so
+# Socket.IO's /socket.io/* traffic for the live order/table/inventory updates
+# works with no special-casing below.
+
+pos.yourdomain.com {
+    encode zstd gzip
+
+    reverse_proxy 127.0.0.1:3000 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

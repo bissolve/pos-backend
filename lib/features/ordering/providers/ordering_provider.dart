@@ -36,14 +36,15 @@ class CartItem {
     return base + base * vatRate;
   }
 
-  CartItem copyWith({int? quantity, String? notes}) => CartItem(
+  CartItem copyWith({int? quantity, String? notes, bool clearNotes = false}) =>
+      CartItem(
         menuItemId: menuItemId,
         name: name,
         unitPrice: unitPrice,
         vatRate: vatRate,
         quantity: quantity ?? this.quantity,
         modifiers: modifiers,
-        notes: notes ?? this.notes,
+        notes: clearNotes ? null : (notes ?? this.notes),
       );
 }
 
@@ -52,12 +53,16 @@ class CartState {
   final int? existingOrderId;
   final double discountAmount;
   final String channel;
+  final int? waiterId;
+  final int? deliveryBoyId;
 
   const CartState({
     this.items = const [],
     this.existingOrderId,
     this.discountAmount = 0,
     this.channel = 'in_house',
+    this.waiterId,
+    this.deliveryBoyId,
   });
 
   double get subtotal =>
@@ -72,12 +77,19 @@ class CartState {
     int? existingOrderId,
     double? discountAmount,
     String? channel,
+    int? waiterId,
+    bool clearWaiter = false,
+    int? deliveryBoyId,
+    bool clearDeliveryBoy = false,
   }) =>
       CartState(
         items: items ?? this.items,
         existingOrderId: existingOrderId ?? this.existingOrderId,
         discountAmount: discountAmount ?? this.discountAmount,
         channel: channel ?? this.channel,
+        waiterId: clearWaiter ? null : (waiterId ?? this.waiterId),
+        deliveryBoyId:
+            clearDeliveryBoy ? null : (deliveryBoyId ?? this.deliveryBoyId),
       );
 }
 
@@ -105,6 +117,14 @@ class CartNotifier extends StateNotifier<CartState> {
     state = state.copyWith(items: updated);
   }
 
+  void updateItemNotes(int index, String? notes) {
+    final updated = List<CartItem>.from(state.items);
+    updated[index] = (notes == null || notes.isEmpty)
+        ? updated[index].copyWith(clearNotes: true)
+        : updated[index].copyWith(notes: notes);
+    state = state.copyWith(items: updated);
+  }
+
   void incrementItem(int index) {
     final updated = List<CartItem>.from(state.items);
     updated[index] =
@@ -128,6 +148,14 @@ class CartNotifier extends StateNotifier<CartState> {
 
   void setChannel(String channel) =>
       state = state.copyWith(channel: channel);
+
+  void setWaiter(int? staffId) => state = staffId == null
+      ? state.copyWith(clearWaiter: true)
+      : state.copyWith(waiterId: staffId);
+
+  void setDeliveryBoy(int? staffId) => state = staffId == null
+      ? state.copyWith(clearDeliveryBoy: true)
+      : state.copyWith(deliveryBoyId: staffId);
 
   void setExistingOrder(int orderId) =>
       state = state.copyWith(existingOrderId: orderId);

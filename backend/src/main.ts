@@ -9,6 +9,10 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule, {
     logger: ['error', 'warn', 'log', 'debug', 'verbose'],
+    // Required so webhook signature verification (Talabat/Noon) can hash the
+    // exact bytes the sender signed — JSON.stringify(parsedBody) does not
+    // reliably reproduce the original payload byte-for-byte.
+    rawBody: true,
   });
 
   // ─── CORS ────────────────────────────────────────────────────────────────────

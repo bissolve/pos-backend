@@ -20,6 +20,12 @@ class TablesScreen extends ConsumerWidget {
         title: const Text('Floor Plan'),
         actions: [
           TextButton.icon(
+            icon: const Icon(Icons.delivery_dining, size: 18),
+            label: const Text('New Delivery Order'),
+            onPressed: () => context.push('/order/delivery'),
+          ),
+          const SizedBox(width: 8),
+          TextButton.icon(
             icon: const Icon(Icons.add, size: 18),
             label: const Text('Add Table'),
             onPressed: () => _showAddTableDialog(context, ref),

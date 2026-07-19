@@ -35,7 +35,7 @@ export class SyncController {
   ) {
     return this.syncService.pushChanges(
       payload.branchId || user.branchId,
-      user.franchiseId,
+      payload.franchiseId || user.franchiseId,
       user.id,
       payload,
     );

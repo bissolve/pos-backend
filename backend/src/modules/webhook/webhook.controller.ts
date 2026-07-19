@@ -57,37 +57,25 @@ export class WebhookController {
     @Headers('x-talabat-signature') signature: string,
     @Body() body: Record<string, unknown>,
   ) {
-    const secret = this.configService.get<string>('TALABAT_WEBHOOK_SECRET', '');
+    this.verifySignature(req, signature, 'TALABAT_WEBHOOK_SECRET', 'Talabat');
+    const order = await this.webhookService.processTalabatOrder(
+      this.mapAggregatorBody(body),
+    );
+    return { status: 'created', orderId: order.id };
+  }
 
-    if (secret) {
-      const rawBody = req.rawBody?.toString() ?? JSON.stringify(body);
-      const isValid = this.webhookService.verifyTalabatSignature(
-        rawBody,
-        signature ?? '',
-        secret,
-      );
-      if (!isValid) {
-        throw new UnauthorizedException('Invalid Talabat signature');
-      }
-    }
-
-    const payload = {
-      branchId: body.branchId as string,
-      franchiseId: body.franchiseId as string | undefined,
-      externalOrderId: body.orderId as string | undefined,
-      customerName: body.customerName as string | undefined,
-      customerPhone: body.customerPhone as string | undefined,
-      notes: body.notes as string | undefined,
-      deliveryFee: body.deliveryFee as number | undefined,
-      items: (body.items as Array<{
-        name: string;
-        unitPrice: number;
-        quantity: number;
-        notes?: string;
-      }>) ?? [],
-    };
-
-    const order = await this.webhookService.processTalabatOrder(payload);
+  @Post('noon')
+  @ApiOperation({ summary: 'Noon Food webhook with HMAC-SHA256 signature verification' })
+  @HttpCode(HttpStatus.CREATED)
+  async noonWebhook(
+    @Req() req: RawBodyRequest<Request>,
+    @Headers('x-noon-signature') signature: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    this.verifySignature(req, signature, 'NOON_WEBHOOK_SECRET', 'Noon');
+    const order = await this.webhookService.processNoonOrder(
+      this.mapAggregatorBody(body),
+    );
     return { status: 'created', orderId: order.id };
   }
 
@@ -95,5 +83,56 @@ export class WebhookController {
   @ApiOperation({ summary: 'Webhook endpoint health check' })
   health() {
     return { status: 'ok', timestamp: new Date().toISOString() };
+  }
+
+  /** Verifies `x-{platform}-signature` against the raw request body when a
+   * secret is configured for that platform. Skipped (with a warning) when no
+   * secret is set, so local/dev setups without real aggregator credentials
+   * keep working — set the env var in production to enforce verification. */
+  private verifySignature(
+    req: RawBodyRequest<Request>,
+    signature: string | undefined,
+    secretEnvKey: string,
+    platformName: string,
+  ): void {
+    const secret = this.configService.get<string>(secretEnvKey, '');
+    if (!secret) {
+      this.logger.warn(
+        `${secretEnvKey} is not set — skipping ${platformName} signature verification`,
+      );
+      return;
+    }
+    if (!req.rawBody) {
+      throw new UnauthorizedException(
+        `Cannot verify ${platformName} signature: raw request body unavailable`,
+      );
+    }
+    const isValid = this.webhookService.verifyHmacSignature(
+      req.rawBody.toString('utf8'),
+      signature ?? '',
+      secret,
+    );
+    if (!isValid) {
+      throw new UnauthorizedException(`Invalid ${platformName} signature`);
+    }
+  }
+
+  private mapAggregatorBody(body: Record<string, unknown>) {
+    return {
+      branchId: body.branchId as string,
+      franchiseId: body.franchiseId as string | undefined,
+      externalOrderId: body.orderId as string | undefined,
+      customerName: body.customerName as string | undefined,
+      customerPhone: body.customerPhone as string | undefined,
+      notes: body.notes as string | undefined,
+      deliveryFee: body.deliveryFee as number | undefined,
+      items:
+        (body.items as Array<{
+          name: string;
+          unitPrice: number;
+          quantity: number;
+          notes?: string;
+        }>) ?? [],
+    };
   }
 }

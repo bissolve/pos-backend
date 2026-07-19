@@ -5,6 +5,7 @@ import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../main.dart';
 import '../providers/menu_provider.dart';
+import 'recipe_editor_screen.dart';
 
 class MenuScreen extends ConsumerStatefulWidget {
   const MenuScreen({super.key});
@@ -262,9 +263,20 @@ class _MenuItemTile extends ConsumerWidget {
                         .toggleAvailability(item.id, !item.isAvailable);
                   } else if (v == 'delete') {
                     await db.menuDao.deleteMenuItem(item.id);
+                  } else if (v == 'recipe') {
+                    showRecipeEditor(context, item);
                   }
                 },
                 itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'recipe',
+                    child: Row(children: [
+                      Icon(Icons.receipt_long_outlined,
+                          color: AppTheme.secondary, size: 16),
+                      SizedBox(width: 8),
+                      Text('Recipe'),
+                    ]),
+                  ),
                   PopupMenuItem(
                     value: 'toggle',
                     child: Text(item.isAvailable

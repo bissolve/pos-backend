@@ -104,6 +104,16 @@ export class SyncOrderDto {
   @IsOptional()
   deliveryFee?: number;
 
+  @ApiPropertyOptional({ description: 'Display name of the waiter who took the order' })
+  @IsString()
+  @IsOptional()
+  waiterName?: string;
+
+  @ApiPropertyOptional({ description: 'Display name of the delivery boy who delivered the order' })
+  @IsString()
+  @IsOptional()
+  deliveryBoyName?: string;
+
   @ApiProperty({ type: [SyncOrderItemDto] })
   @IsArray()
   @ValidateNested({ each: true })
@@ -119,6 +129,11 @@ export class SyncPayloadDto {
   @ApiProperty({ example: 'uuid-of-branch' })
   @IsString()
   branchId!: string;
+
+  @ApiPropertyOptional({ example: 'uuid-of-franchise' })
+  @IsString()
+  @IsOptional()
+  franchiseId?: string;
 
   @ApiProperty({ example: '2026-06-23T00:00:00.000Z', description: 'ISO timestamp of last sync' })
   @IsString()

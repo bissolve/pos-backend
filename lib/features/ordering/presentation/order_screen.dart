@@ -7,14 +7,22 @@ import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../main.dart';
 import '../../menu/providers/menu_provider.dart';
+import '../../printing/providers/printer_provider.dart';
+import '../../printing/services/ticket_builder.dart';
+import '../../staff/providers/staff_provider.dart';
 import '../providers/ordering_provider.dart';
 
 class OrderScreen extends ConsumerStatefulWidget {
-  final int tableId;
-  final int tableNumber;
+  final int? tableId;
+  final int? tableNumber;
+  final String? initialChannel;
 
-  const OrderScreen(
-      {super.key, required this.tableId, required this.tableNumber});
+  const OrderScreen({
+    super.key,
+    required this.tableId,
+    required this.tableNumber,
+    this.initialChannel,
+  });
 
   @override
   ConsumerState<OrderScreen> createState() => _OrderScreenState();
@@ -26,13 +34,21 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialChannel != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(cartProvider.notifier).setChannel(widget.initialChannel!);
+        }
+      });
+    }
     _loadExistingOrder();
   }
 
   Future<void> _loadExistingOrder() async {
+    if (widget.tableId == null) return;
     final db = ref.read(dbProvider);
     final existing =
-        await db.ordersDao.getActiveOrderForTable(widget.tableId);
+        await db.ordersDao.getActiveOrderForTable(widget.tableId!);
     if (existing != null) {
       ref.read(cartProvider.notifier).setExistingOrder(existing.id);
       final items = await db.ordersDao.getOrderItems(existing.id);
@@ -71,7 +87,9 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
             context.pop();
           },
         ),
-        title: Text('Table ${widget.tableNumber}  •  New Order'),
+        title: Text(widget.tableNumber != null
+            ? 'Table ${widget.tableNumber}  •  New Order'
+            : 'New Delivery Order'),
         actions: [
           if (!cart.isEmpty)
             TextButton.icon(
@@ -263,13 +281,15 @@ class _MenuItemCard extends ConsumerWidget {
 // ── Cart panel ────────────────────────────────────────────────────────────────
 
 class _CartPanel extends ConsumerWidget {
-  final int tableId;
-  final int tableNumber;
+  final int? tableId;
+  final int? tableNumber;
   const _CartPanel({required this.tableId, required this.tableNumber});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.watch(cartProvider);
+    final waitersAsync = ref.watch(waitersProvider);
+    final deliveryBoysAsync = ref.watch(deliveryBoysProvider);
     final aed = NumberFormat.currency(symbol: 'AED ', decimalDigits: 2);
 
     return Column(
@@ -283,7 +303,7 @@ class _CartPanel extends ConsumerWidget {
               const Icon(Icons.shopping_cart_outlined,
                   color: AppTheme.primary, size: 20),
               const SizedBox(width: 8),
-              Text('Table $tableNumber',
+              Text(tableNumber != null ? 'Table $tableNumber' : 'Delivery',
                   style: const TextStyle(
                       fontWeight: FontWeight.w700, fontSize: 15)),
               const Spacer(),
@@ -329,6 +349,71 @@ class _CartPanel extends ConsumerWidget {
             ),
           ),
         ),
+        // Waiter selector
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceVariant,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: DropdownButton<int?>(
+              value: cart.waiterId,
+              isExpanded: true,
+              underline: const SizedBox(),
+              dropdownColor: AppTheme.surfaceVariant,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+              hint: const Text('Waiter (optional)',
+                  style: TextStyle(color: Colors.white54, fontSize: 13)),
+              items: [
+                const DropdownMenuItem<int?>(
+                    value: null, child: Text('— No waiter —')),
+                ...waitersAsync.maybeWhen(
+                  data: (waiters) => waiters
+                      .map((w) => DropdownMenuItem<int?>(
+                          value: w.id, child: Text(w.name))),
+                  orElse: () => const <DropdownMenuItem<int?>>[],
+                ),
+              ],
+              onChanged: (v) =>
+                  ref.read(cartProvider.notifier).setWaiter(v),
+            ),
+          ),
+        ),
+        // Delivery boy selector — only relevant for delivery orders
+        if (cart.channel == 'car_delivery')
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceVariant,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: DropdownButton<int?>(
+                value: cart.deliveryBoyId,
+                isExpanded: true,
+                underline: const SizedBox(),
+                dropdownColor: AppTheme.surfaceVariant,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                hint: const Text('Delivery Boy (optional)',
+                    style: TextStyle(color: Colors.white54, fontSize: 13)),
+                items: [
+                  const DropdownMenuItem<int?>(
+                      value: null, child: Text('— No delivery boy —')),
+                  ...deliveryBoysAsync.maybeWhen(
+                    data: (boys) => boys.map((b) => DropdownMenuItem<int?>(
+                        value: b.id, child: Text(b.name))),
+                    orElse: () => const <DropdownMenuItem<int?>>[],
+                  ),
+                ],
+                onChanged: (v) =>
+                    ref.read(cartProvider.notifier).setDeliveryBoy(v),
+              ),
+            ),
+          ),
         const Divider(height: 1),
 
         // Items
@@ -418,6 +503,14 @@ class _CartPanel extends ConsumerWidget {
                             _saveOrder(context, ref, sendToKds: true),
                       ),
                     ),
+                    const SizedBox(width: 10),
+                    IconButton(
+                      icon: const Icon(Icons.print_outlined),
+                      tooltip: 'Print KOT',
+                      style: IconButton.styleFrom(
+                          backgroundColor: AppTheme.surfaceVariant),
+                      onPressed: () => _printKot(context, ref),
+                    ),
                   ],
                 ),
               if (!cart.isEmpty) ...[
@@ -440,11 +533,11 @@ class _CartPanel extends ConsumerWidget {
     );
   }
 
-  Future<void> _saveOrder(BuildContext context, WidgetRef ref,
+  Future<int?> _saveOrder(BuildContext context, WidgetRef ref,
       {required bool sendToKds}) async {
     final db = ref.read(dbProvider);
     final cart = ref.read(cartProvider);
-    if (cart.isEmpty) return;
+    if (cart.isEmpty) return null;
 
     final orderType = switch (cart.channel) {
       'car_delivery' => 'delivery',
@@ -459,6 +552,8 @@ class _CartPanel extends ConsumerWidget {
           channel: Value(cart.channel),
           type: Value(orderType),
           status: Value(sendToKds ? 'confirmed' : 'pending'),
+          waiterId: Value(cart.waiterId),
+          deliveryBoyId: Value(cart.deliveryBoyId),
         ));
 
     if (cart.existingOrderId != null && sendToKds) {
@@ -488,7 +583,9 @@ class _CartPanel extends ConsumerWidget {
       }
     }
 
-    await db.tablesDao.setTableStatus(tableId, 'occupied', orderId: orderId);
+    if (tableId != null) {
+      await db.tablesDao.setTableStatus(tableId!, 'occupied', orderId: orderId);
+    }
     ref.read(cartProvider.notifier).clear();
 
     if (context.mounted) {
@@ -500,9 +597,12 @@ class _CartPanel extends ConsumerWidget {
       ));
       context.pop();
     }
+    return orderId;
   }
 
   Future<void> _checkout(BuildContext context, WidgetRef ref) async {
+    final cartSnapshot = ref.read(cartProvider);
+
     final confirmed = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -522,20 +622,97 @@ class _CartPanel extends ConsumerWidget {
     );
     if (confirmed == null || !context.mounted) return;
 
-    await _saveOrder(context, ref, sendToKds: false);
+    final orderId = await _saveOrder(context, ref, sendToKds: false);
+    if (orderId == null) return;
     final db = ref.read(dbProvider);
-    final active =
-        await db.ordersDao.getActiveOrderForTable(tableId);
-    if (active != null) {
-      await db.ordersDao.markOrderPaid(active.id, confirmed);
-      await db.tablesDao.setTableStatus(tableId, 'available');
+    await db.ordersDao.markOrderPaid(orderId, confirmed);
+    if (tableId != null) {
+      await db.tablesDao.setTableStatus(tableId!, 'available');
     }
+
+    // Best-effort receipt print — payment already succeeded regardless of
+    // whether a printer is connected, so failures here are silent (only
+    // surfaced via a snackbar, never block checkout).
+    if (ref.read(printerProvider).connected) {
+      final order = await db.ordersDao.getOrderById(orderId);
+      final bytes = await TicketBuilder.buildBill(
+        orderNumber: order?.orderNumber ?? '$orderId',
+        tableLabel: tableNumber != null ? 'Table $tableNumber' : 'Delivery',
+        items: cartSnapshot.items
+            .map((i) => BillItem(
+                name: i.name,
+                quantity: i.quantity,
+                unitPrice: i.unitPrice,
+                vatRate: i.vatRate))
+            .toList(),
+        discountAmount: cartSnapshot.discountAmount,
+        deliveryFee: order?.deliveryFee ?? 0,
+        paymentMethod: confirmed,
+      );
+      await ref.read(printerServiceProvider).printBytes(bytes);
+    }
+
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Payment complete! Table is now available.'),
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tableId != null
+            ? 'Payment complete! Table is now available.'
+            : 'Payment complete!'),
         backgroundColor: AppTheme.secondary,
       ));
       context.pop();
+    }
+  }
+
+  Future<void> _printKot(BuildContext context, WidgetRef ref) async {
+    final cart = ref.read(cartProvider);
+    if (cart.isEmpty) return;
+
+    if (!ref.read(printerProvider).connected) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:
+            Text('No printer connected — set one up in Printer Settings.'),
+        backgroundColor: AppTheme.warning,
+      ));
+      return;
+    }
+
+    String orderLabel;
+    if (cart.existingOrderId != null) {
+      final order =
+          await ref.read(dbProvider).ordersDao.getOrderById(cart.existingOrderId!);
+      orderLabel = order?.orderNumber ?? '${cart.existingOrderId}';
+    } else {
+      orderLabel = '#${DateTime.now().millisecondsSinceEpoch % 10000}';
+    }
+
+    String? waiterName;
+    if (cart.waiterId != null) {
+      final waiters = await ref.read(waitersProvider.future);
+      for (final w in waiters) {
+        if (w.id == cart.waiterId) {
+          waiterName = w.name;
+          break;
+        }
+      }
+    }
+
+    final bytes = await TicketBuilder.buildKot(
+      orderNumber: orderLabel,
+      tableLabel: tableNumber != null ? 'Table $tableNumber' : 'Delivery',
+      waiterName: waiterName,
+      items: cart.items
+          .map((i) =>
+              KotItem(name: i.name, quantity: i.quantity, notes: i.notes))
+          .toList(),
+    );
+    final ok = await ref.read(printerServiceProvider).printBytes(bytes);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(ok
+            ? 'KOT sent to printer'
+            : 'Print failed — check printer connection'),
+        backgroundColor: ok ? AppTheme.secondary : AppTheme.danger,
+      ));
     }
   }
 }
@@ -568,46 +745,106 @@ class _CartItemRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(cartProvider.notifier);
+    final hasNote = item.notes != null && item.notes!.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Qty controls
           Row(
             children: [
-              _QtyBtn(
-                  icon: Icons.remove,
-                  onTap: () => notifier.decrementItem(index)),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  '${item.quantity}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 15),
-                ),
+              // Qty controls
+              Row(
+                children: [
+                  _QtyBtn(
+                      icon: Icons.remove,
+                      onTap: () => notifier.decrementItem(index)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      '${item.quantity}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 15),
+                    ),
+                  ),
+                  _QtyBtn(
+                      icon: Icons.add,
+                      onTap: () => notifier.incrementItem(index)),
+                ],
               ),
-              _QtyBtn(
-                  icon: Icons.add,
-                  onTap: () => notifier.incrementItem(index)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(item.name,
+                    style: const TextStyle(fontSize: 13),
+                    overflow: TextOverflow.ellipsis),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'AED ${item.lineTotal.toStringAsFixed(2)}',
+                style: const TextStyle(
+                    color: Colors.white70, fontSize: 12),
+              ),
+              IconButton(
+                icon: Icon(
+                  hasNote ? Icons.edit_note : Icons.note_add_outlined,
+                  size: 18,
+                  color: hasNote ? AppTheme.warning : Colors.white38,
+                ),
+                tooltip: 'Note for kitchen',
+                onPressed: () => _editNote(context, ref),
+                constraints: const BoxConstraints(),
+                padding: const EdgeInsets.only(left: 6),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close, size: 16, color: Colors.white38),
+                onPressed: () => notifier.removeItem(index),
+                constraints: const BoxConstraints(),
+                padding: const EdgeInsets.only(left: 6),
+              ),
             ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(item.name,
-                style: const TextStyle(fontSize: 13),
-                overflow: TextOverflow.ellipsis),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            'AED ${item.lineTotal.toStringAsFixed(2)}',
-            style: const TextStyle(
-                color: Colors.white70, fontSize: 12),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close, size: 16, color: Colors.white38),
-            onPressed: () => notifier.removeItem(index),
-            constraints: const BoxConstraints(),
-            padding: const EdgeInsets.only(left: 6),
+          if (hasNote)
+            Padding(
+              padding: const EdgeInsets.only(left: 62, top: 2, right: 8),
+              child: Text(
+                'Note: ${item.notes}',
+                style: const TextStyle(
+                    color: AppTheme.warning,
+                    fontSize: 11,
+                    fontStyle: FontStyle.italic),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _editNote(BuildContext context, WidgetRef ref) {
+    final ctrl = TextEditingController(text: item.notes ?? '');
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        title: Text('Note for ${item.name}'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          maxLines: 2,
+          decoration: const InputDecoration(
+              hintText: 'e.g. no onions, extra spicy'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              ref
+                  .read(cartProvider.notifier)
+                  .updateItemNotes(index, ctrl.text.trim());
+              Navigator.pop(ctx);
+            },
+            child: const Text('Save'),
           ),
         ],
       ),

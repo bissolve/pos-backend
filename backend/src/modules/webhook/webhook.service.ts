@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { Order } from '../../database/entities/order.entity';
 import { OrdersService } from '../orders/orders.service';
+import { BranchService } from '../branch/branch.service';
 import {
   CreateOrderDto,
   OrderChannel,
@@ -23,7 +24,10 @@ interface PosWebhookPayload {
   }>;
 }
 
-interface TalabatOrderPayload {
+// Shared shape for delivery-aggregator (Talabat/Noon) order webhooks — both
+// platforms push a similar order structure; adjust per-field mapping here
+// once each platform's real webhook payload documentation is available.
+interface AggregatorOrderPayload {
   externalOrderId?: string;
   branchId: string;
   franchiseId?: string;
@@ -41,7 +45,21 @@ interface TalabatOrderPayload {
 
 @Injectable()
 export class WebhookService {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly branchService: BranchService,
+  ) {}
+
+  /** Aggregator webhooks (Talabat/Noon) are scoped per branch/store and
+   * typically won't know our internal franchiseId — resolve it from the
+   * branch rather than accepting a caller-supplied value, and rather than
+   * silently inserting an empty string (which fails: franchiseId is a UUID
+   * column, and '' is not a valid UUID even though the column is nullable). */
+  private async resolveFranchiseId(branchId: string, provided?: string): Promise<string> {
+    if (provided) return provided;
+    const branch = await this.branchService.findOne(branchId);
+    return branch.franchiseId;
+  }
 
   async processIncomingOrder(payload: PosWebhookPayload): Promise<Order> {
     const channelMap: Record<string, OrderChannel> = {
@@ -74,17 +92,27 @@ export class WebhookService {
       })),
     };
 
-    return this.ordersService.create(
-      payload.branchId,
-      payload.franchiseId ?? '',
-      'webhook',
-      dto,
-    );
+    const franchiseId = await this.resolveFranchiseId(payload.branchId, payload.franchiseId);
+    // No authenticated user for webhook-originated orders — audit_logs.userId
+    // is a nullable UUID column, so this must be null, not a placeholder
+    // string (which previously broke the insert: 'webhook' is not a UUID).
+    return this.ordersService.create(payload.branchId, franchiseId, null, dto);
   }
 
-  async processTalabatOrder(payload: TalabatOrderPayload): Promise<Order> {
+  async processTalabatOrder(payload: AggregatorOrderPayload): Promise<Order> {
+    return this.processAggregatorOrder(OrderChannel.TALABAT, payload);
+  }
+
+  async processNoonOrder(payload: AggregatorOrderPayload): Promise<Order> {
+    return this.processAggregatorOrder(OrderChannel.NOON_FOOD, payload);
+  }
+
+  private async processAggregatorOrder(
+    channel: OrderChannel,
+    payload: AggregatorOrderPayload,
+  ): Promise<Order> {
     const dto: CreateOrderDto = {
-      channel: OrderChannel.TALABAT,
+      channel,
       type: OrderType.DELIVERY,
       customerName: payload.customerName,
       customerPhone: payload.customerPhone,
@@ -100,19 +128,17 @@ export class WebhookService {
       })),
     };
 
-    return this.ordersService.create(
-      payload.branchId,
-      payload.franchiseId ?? '',
-      'webhook',
-      dto,
-    );
+    const franchiseId = await this.resolveFranchiseId(payload.branchId, payload.franchiseId);
+    // No authenticated user for webhook-originated orders — audit_logs.userId
+    // is a nullable UUID column, so this must be null, not a placeholder
+    // string (which previously broke the insert: 'webhook' is not a UUID).
+    return this.ordersService.create(payload.branchId, franchiseId, null, dto);
   }
 
-  verifyTalabatSignature(
-    payload: string,
-    signature: string,
-    secret: string,
-  ): boolean {
+  /** Generic HMAC-SHA256 signature check shared by every aggregator webhook
+   * (Talabat, Noon, ...) — each platform signs its raw request body the same
+   * way, just with its own header name and secret. */
+  verifyHmacSignature(payload: string, signature: string, secret: string): boolean {
     try {
       const hmac = crypto.createHmac('sha256', secret);
       hmac.update(payload);

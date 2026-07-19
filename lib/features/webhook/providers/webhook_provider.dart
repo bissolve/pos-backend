@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
 import '../../../main.dart';
+import '../../notifications/providers/order_notification_provider.dart';
 import '../services/pos_webhook_server.dart';
 
 class WebhookState {
@@ -33,9 +34,10 @@ class WebhookState {
 
 class WebhookNotifier extends StateNotifier<WebhookState> {
   final AppDatabase _db;
+  final Ref _ref;
   final _server = PosWebhookServer();
 
-  WebhookNotifier(this._db) : super(const WebhookState());
+  WebhookNotifier(this._db, this._ref) : super(const WebhookState());
 
   Future<void> toggle() async {
     if (state.isRunning) {
@@ -73,9 +75,10 @@ class WebhookNotifier extends StateNotifier<WebhookState> {
       _ => 'dine_in',
     };
 
+    final orderNumber = '#W${DateTime.now().millisecondsSinceEpoch % 100000}';
     final orderId = await _db.ordersDao.insertOrder(
       OrdersCompanion.insert(
-        orderNumber: '#W${DateTime.now().millisecondsSinceEpoch % 100000}',
+        orderNumber: orderNumber,
         channel: Value(channel),
         type: Value(orderType),
         status: const Value('pending'),
@@ -101,6 +104,20 @@ class WebhookNotifier extends StateNotifier<WebhookState> {
       ordersReceived: state.ordersReceived + 1,
       lastError: null,
     );
+
+    final total = rawItems.fold<double>(
+      0,
+      (sum, item) =>
+          sum +
+          ((item['price'] as num?)?.toDouble() ?? 0) *
+              ((item['quantity'] as num?)?.toDouble() ?? 1),
+    );
+    _ref.read(orderNotificationProvider.notifier).notifyLocalOrder(
+          orderNumber: orderNumber,
+          channel: channel,
+          customerName: customerName,
+          total: total,
+        );
   }
 
   @override
@@ -112,5 +129,5 @@ class WebhookNotifier extends StateNotifier<WebhookState> {
 
 final webhookProvider =
     StateNotifierProvider<WebhookNotifier, WebhookState>((ref) {
-  return WebhookNotifier(ref.watch(dbProvider));
+  return WebhookNotifier(ref.watch(dbProvider), ref);
 });

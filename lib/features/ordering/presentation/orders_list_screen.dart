@@ -5,6 +5,10 @@ import 'package:intl/intl.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../main.dart';
+import '../../printing/providers/printer_provider.dart';
+import '../../printing/services/ticket_builder.dart';
+import '../../sync/presentation/backend_connect_dialog.dart';
+import '../../sync/providers/backend_sync_provider.dart';
 import '../../webhook/providers/webhook_provider.dart';
 import '../providers/ordering_provider.dart';
 
@@ -18,9 +22,17 @@ class OrdersListScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(title: const Text('All Orders')),
+      appBar: AppBar(
+        title: const Text('All Orders'),
+        actions: [
+          _SyncButton(),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: Column(
         children: [
+          // ── Backend sync banner ───────────────────────────────────
+          _BackendSyncBanner(),
           // ── Webhook API banner ────────────────────────────────────
           _WebhookBanner(
             state: webhook,
@@ -166,6 +178,13 @@ class _OrderTile extends ConsumerWidget {
                         fontSize: 18, fontWeight: FontWeight.w700),
                   ),
                   const Spacer(),
+                  if (order.isPaid)
+                    IconButton(
+                      icon: const Icon(Icons.print_outlined),
+                      tooltip: 'Print Receipt',
+                      onPressed: () =>
+                          _printReceipt(context, ref, order, items),
+                    ),
                   if (!order.isPaid)
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
@@ -204,6 +223,41 @@ class _OrderTile extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _printReceipt(BuildContext context, WidgetRef ref, Order o,
+      List<OrderItem> items) async {
+    if (!ref.read(printerProvider).connected) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:
+            Text('No printer connected — set one up in Printer Settings.'),
+        backgroundColor: AppTheme.warning,
+      ));
+      return;
+    }
+    final bytes = await TicketBuilder.buildBill(
+      orderNumber: o.orderNumber,
+      tableLabel: o.tableId != null ? 'Table ${o.tableId}' : 'Delivery',
+      items: items
+          .map((i) => BillItem(
+              name: i.name,
+              quantity: i.quantity,
+              unitPrice: i.unitPrice,
+              vatRate: i.vatRate))
+          .toList(),
+      discountAmount: o.discountAmount,
+      deliveryFee: o.deliveryFee,
+      paymentMethod: o.paymentMethod ?? 'cash',
+    );
+    final ok = await ref.read(printerServiceProvider).printBytes(bytes);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(ok
+            ? 'Receipt sent to printer'
+            : 'Print failed — check printer connection'),
+        backgroundColor: ok ? AppTheme.secondary : AppTheme.danger,
+      ));
+    }
   }
 
   Color _statusColor(String status) {
@@ -257,6 +311,114 @@ class _ChannelBadge extends StatelessWidget {
 }
 
 // ── Webhook status banner ─────────────────────────────────────────────────────
+
+// ── Backend Sync Button (AppBar action) ──────────────────────────────────────
+
+class _SyncButton extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sync = ref.watch(backendSyncProvider);
+
+    return Stack(
+      alignment: Alignment.topRight,
+      children: [
+        IconButton(
+          tooltip: sync.isConnected ? 'Sync to backend' : 'Connect backend',
+          icon: sync.isSyncing
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  sync.isConnected ? Icons.cloud_sync : Icons.cloud_off,
+                  color: sync.isConnected ? Colors.greenAccent : Colors.white38,
+                ),
+          onPressed: () {
+            if (sync.isConnected && !sync.isSyncing) {
+              ref.read(backendSyncProvider.notifier).sync();
+            } else if (!sync.isSyncing) {
+              showDialog(
+                context: context,
+                builder: (_) => const BackendConnectDialog(),
+              );
+            }
+          },
+          onLongPress: () => showDialog(
+            context: context,
+            builder: (_) => const BackendConnectDialog(),
+          ),
+        ),
+        if (sync.pendingCount > 0)
+          Positioned(
+            top: 6,
+            right: 6,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(
+                color: Colors.orange,
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                sync.pendingCount > 9 ? '9+' : '${sync.pendingCount}',
+                style: const TextStyle(fontSize: 9, color: Colors.white),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// ── Backend Sync Status Banner ────────────────────────────────────────────────
+
+class _BackendSyncBanner extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sync = ref.watch(backendSyncProvider);
+
+    final msg = sync.lastError ?? sync.lastMessage;
+    if (msg == null) return const SizedBox.shrink();
+
+    final isError = sync.lastError != null;
+    return Material(
+      color: isError
+          ? Colors.red.withValues(alpha: 0.15)
+          : Colors.green.withValues(alpha: 0.15),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline : Icons.check_circle_outline,
+              size: 16,
+              color: isError ? Colors.redAccent : Colors.greenAccent,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                msg,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isError ? Colors.redAccent : Colors.greenAccent,
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close, size: 14),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              onPressed: () =>
+                  ref.read(backendSyncProvider.notifier).refreshPendingCount(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Webhook Banner ────────────────────────────────────────────────────────────
 
 class _WebhookBanner extends StatelessWidget {
   final WebhookState state;

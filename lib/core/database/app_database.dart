@@ -75,6 +75,9 @@ class Orders extends Table {
   TextColumn get externalOrderId => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get syncedAt => dateTime().nullable()();
+  IntColumn get waiterId => integer().nullable().references(Staff, #id)();
+  IntColumn get deliveryBoyId => integer().nullable().references(Staff, #id)();
 }
 
 class OrderItems extends Table {
@@ -113,6 +116,30 @@ class InventoryTransactions extends Table {
   RealColumn get quantity => real()();
   TextColumn get notes => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+@DataClassName('StaffMember')
+class Staff extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 100)();
+  TextColumn get phone => text().nullable()();
+  // waiter | delivery_boy
+  TextColumn get role => text()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class RecipeIngredients extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get menuItemId => integer().references(MenuItems, #id)();
+  IntColumn get inventoryItemId => integer().references(InventoryItems, #id)();
+  // inventory units consumed per 1 unit of menu item sold
+  RealColumn get quantityPerUnit => real()();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {menuItemId, inventoryItemId}
+      ];
 }
 
 // ─────────────────────────────────────────────
@@ -246,8 +273,12 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
         ),
       );
 
-  Future<void> markOrderPaid(int orderId, String paymentMethod) =>
-      (update(orders)..where((t) => t.id.equals(orderId))).write(
+  Future<void> markOrderPaid(int orderId, String paymentMethod) async {
+    await transaction(() async {
+      final existing = await getOrderById(orderId);
+      final alreadyPaid = existing?.isPaid ?? false;
+
+      await (update(orders)..where((t) => t.id.equals(orderId))).write(
         OrdersCompanion(
           isPaid: const Value(true),
           paymentMethod: Value(paymentMethod),
@@ -255,6 +286,41 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
           updatedAt: Value(DateTime.now()),
         ),
       );
+
+      if (!alreadyPaid) {
+        await _deductRecipeStock(orderId);
+      }
+    });
+  }
+
+  // Deducts recipe ingredient quantities from inventory for every item on
+  // this order. Called once per order (guarded by markOrderPaid's
+  // alreadyPaid check) to avoid double-deducting on repeat "mark paid" taps.
+  Future<void> _deductRecipeStock(int orderId) async {
+    final items = await getOrderItems(orderId);
+    for (final item in items) {
+      final menuItemId = item.menuItemId;
+      if (menuItemId == null) continue;
+      final ingredients = await attachedDatabase.recipeDao.getRecipe(menuItemId);
+      for (final ing in ingredients) {
+        await attachedDatabase.inventoryDao.adjustStock(
+          ing.inventoryItemId,
+          -(ing.quantityPerUnit * item.quantity),
+          'out',
+          notes: 'Auto-deducted: Order #$orderId',
+        );
+      }
+    }
+  }
+
+  Future<List<Order>> getOrdersInRange(DateTime start, DateTime end) =>
+      (select(orders)
+            ..where((t) => t.createdAt.isBetweenValues(start, end))
+            ..orderBy([
+              (t) => OrderingTerm(
+                  expression: t.createdAt, mode: OrderingMode.desc)
+            ]))
+          .get();
 
   Future<List<OrderItem>> getOrderItems(int orderId) =>
       (select(orderItems)..where((t) => t.orderId.equals(orderId))).get();
@@ -281,6 +347,14 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
       (delete(orderItemModifiers)
             ..where((t) => t.orderItemId.equals(orderItemId)))
           .go();
+
+  Future<List<Order>> getUnsyncedOrders() =>
+      (select(orders)..where((t) => t.syncedAt.isNull())).get();
+
+  Future<void> markOrderSynced(int orderId) =>
+      (update(orders)..where((t) => t.id.equals(orderId))).write(
+        OrdersCompanion(syncedAt: Value(DateTime.now())),
+      );
 
   Future<int> getTodayOrderCount() async {
     final start = DateTime(
@@ -352,6 +426,79 @@ class InventoryDao extends DatabaseAccessor<AppDatabase>
       );
     });
   }
+
+  Future<List<InventoryTransaction>> getTransactionsInRange(
+      DateTime start, DateTime end,
+      {String? type}) {
+    final query = select(inventoryTransactions)
+      ..where((t) => t.createdAt.isBetweenValues(start, end));
+    if (type != null) {
+      query.where((t) => t.type.equals(type));
+    }
+    query.orderBy([
+      (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.desc)
+    ]);
+    return query.get();
+  }
+}
+
+@DriftAccessor(tables: [Staff])
+class StaffDao extends DatabaseAccessor<AppDatabase> with _$StaffDaoMixin {
+  StaffDao(AppDatabase db) : super(db);
+
+  Stream<List<StaffMember>> watchStaff({String? role, bool activeOnly = false}) {
+    final query = select(staff);
+    if (role != null) {
+      query.where((t) => t.role.equals(role));
+    }
+    if (activeOnly) {
+      query.where((t) => t.isActive.equals(true));
+    }
+    query.orderBy([(t) => OrderingTerm(expression: t.name)]);
+    return query.watch();
+  }
+
+  Future<List<StaffMember>> getStaff({String? role, bool activeOnly = false}) {
+    final query = select(staff);
+    if (role != null) {
+      query.where((t) => t.role.equals(role));
+    }
+    if (activeOnly) {
+      query.where((t) => t.isActive.equals(true));
+    }
+    return query.get();
+  }
+
+  Future<StaffMember?> getStaffById(int id) =>
+      (select(staff)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<int> insertStaff(StaffCompanion s) => into(staff).insert(s);
+  Future<bool> updateStaff(StaffCompanion s) => update(staff).replace(s);
+
+  Future<void> setActive(int id, bool active) =>
+      (update(staff)..where((t) => t.id.equals(id)))
+          .write(StaffCompanion(isActive: Value(active)));
+}
+
+@DriftAccessor(tables: [RecipeIngredients])
+class RecipeDao extends DatabaseAccessor<AppDatabase> with _$RecipeDaoMixin {
+  RecipeDao(AppDatabase db) : super(db);
+
+  Stream<List<RecipeIngredient>> watchRecipe(int menuItemId) =>
+      (select(recipeIngredients)
+            ..where((t) => t.menuItemId.equals(menuItemId)))
+          .watch();
+
+  Future<List<RecipeIngredient>> getRecipe(int menuItemId) =>
+      (select(recipeIngredients)
+            ..where((t) => t.menuItemId.equals(menuItemId)))
+          .get();
+
+  Future<void> upsertIngredient(RecipeIngredientsCompanion c) =>
+      into(recipeIngredients).insertOnConflictUpdate(c);
+
+  Future<int> deleteIngredient(int id) =>
+      (delete(recipeIngredients)..where((t) => t.id.equals(id))).go();
 }
 
 // ─────────────────────────────────────────────
@@ -370,14 +517,34 @@ class InventoryDao extends DatabaseAccessor<AppDatabase>
     OrderItemModifiers,
     InventoryItems,
     InventoryTransactions,
+    Staff,
+    RecipeIngredients,
   ],
-  daos: [MenuDao, TablesDao, OrdersDao, InventoryDao],
+  daos: [MenuDao, TablesDao, OrdersDao, InventoryDao, StaffDao, RecipeDao],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 4;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(orders, orders.syncedAt);
+      }
+      if (from < 3) {
+        await m.createTable(staff);
+        await m.addColumn(orders, orders.waiterId);
+        await m.addColumn(orders, orders.deliveryBoyId);
+      }
+      if (from < 4) {
+        await m.createTable(recipeIngredients);
+      }
+    },
+  );
 
   static QueryExecutor _openConnection() {
     return driftDatabase(name: 'pos_database');

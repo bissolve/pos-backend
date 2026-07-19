@@ -24,6 +24,7 @@ import { SyncModule } from './modules/sync/sync.module';
 import { KdsModule } from './modules/kds/kds.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { BillScanModule } from './modules/bill-scan/bill-scan.module';
 
 @Module({
   imports: [
@@ -72,6 +73,7 @@ import { AuditModule } from './modules/audit/audit.module';
     KdsModule,
     NotificationsModule,
     AuditModule,
+    BillScanModule,
   ],
   providers: [
     // ─── Global Rate Limit Guard ─────────────────────────────────────────────

@@ -46,7 +46,7 @@ export class OrdersService {
   async create(
     branchId: string,
     franchiseId: string,
-    userId: string,
+    userId: string | null,
     dto: CreateOrderDto,
   ): Promise<Order> {
     const orderNumber = this.generateOrderNumber();

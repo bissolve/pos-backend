@@ -35,3 +35,6 @@ secrets.dart
 
 # Crash reports
 *.crash
+
+# Local Docker Compose overrides (machine-specific port remaps, etc.)
+backend/docker-compose.override.yml
